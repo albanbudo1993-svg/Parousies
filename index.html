@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Παρουσίες & Μεροκάματα</title>
+<style>
+body { font-family:-apple-system,BlinkMacSystemFont,sans-serif; margin:0; background:#f2f2f7; }
+header { width:100%; text-align:center; margin-bottom:10px; }
+.banner { background:black; color:white; font-size:24px; font-weight:bold; padding:12px 0; position:sticky; top:0; z-index:100; }
+#dateHeader { margin-top:5px; font-size:18px; font-weight:500; }
+.container { padding:10px; }
+.employee { background:white; margin-bottom:8px; padding:12px; display:flex; justify-content:space-between; align-items:center; border-radius:8px; box-shadow:0 1px 3px rgba(0,0,0,0.2);}
+.employee span { font-weight:600; }
+button { border:none; padding:8px 12px; border-radius:8px; font-weight:bold; font-size:14px; margin-left:5px; cursor:pointer; transition:0.2s; }
+button:hover { opacity:0.85; }
+.present { background:#34c759; color:white; }
+.absent { background:#ff3b30; color:white; }
+.infoBtn { background:#ff9500; color:white; }
+.salaryBtn { background:#5856d6; color:white; }
+.dayBtn { background:black; color:white; }
+.footer { display:flex; gap:10px; margin-top:10px; flex-wrap:wrap; }
+.footer button { flex:1; background:black; color:white; min-width:120px; margin-bottom:5px; }
+select,input { width:100%; padding:10px; margin-bottom:10px; border-radius:8px; }
+input[type=date] { font-size:16px; }
+.topControls { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
+.topControls select, .topControls button { flex:1; min-width:120px; }
+table { border-collapse:collapse; width:100%; margin-top:5px; }
+th, td { border-bottom:1px solid #999; padding:6px; text-align:center; font-size:13px; }
+th { background:#333; color:white; }
+.presentCell { color:#34c759; font-weight:bold; border-bottom:1px solid #999; }
+.absentCell { color:#ff3b30; font-weight:bold; border-bottom:1px solid #999; }
+.periodTitle { margin-top:8px; font-weight:bold; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="banner">BUDOS CONSTRUCTION</div>
+  <div id="dateHeader"></div>
+</header>
+
+<div class="container">
+
+  <div class="topControls">
+    <button class="dayBtn" onclick="addPreviousDay()">➕ Προηγούμενη Ημέρα</button>
+    <button class="dayBtn" onclick="addToday()">➕ Νέα Ημέρα</button>
+    <select id="dateSelect"></select>
+    <select id="monthSelect"></select>
+  </div>
+
+  <div id="list"></div>
+  
+  <div class="footer">
+    <button onclick="editNames()">✏️ Αλλαγή Ονομάτων</button>
+    <button onclick="addEmployee()">➕ Προσθήκη Προσωπικού</button>
+    <button onclick="deleteEmployee()">🗑️ Διαγραφή Προσωπικού</button>
+  </div>
+
+</div>
+
+<script>
+const STORAGE_KEY = "attendanceData";
+
+// Ονόματα προσωπικού
+let EMPLOYEES = [
+"Alban","Turi","Fredi","Vasil vlora","Thanasis","Nano","Buli Ilir",
+"Ilis psilos","Olsi","Olti","Gazmir","Agron","Manolis paguras",
+"Mihalis me pagura","Mihalis odigos","Tregim","Bledi","Ismail",
+"Dajet","Kamer","Vaggelis","Sokol Elounda","Viktor panxhi","Viktor Kurti",
+"Ali","Hasan Buxher","Hamed","Vakar","Suleiman","Hasan"
+];
+
+// Ημερομίσθια
+let DAILY_WAGES = {};
+EMPLOYEES.forEach(e=>DAILY_WAGES[e]=50);
+
+// Αρχικοποίηση δεδομένων
+let data = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+
+function today(){ return new Date().toISOString().slice(0,10); }
+function formatDate(d){ return new Date(d).toLocaleDateString("el-GR"); }
+function dayName(dateStr){ const days=["Κυριακή","Δευτέρα","Τρίτη","Τετάρτη","Πέμπτη","Παρασκευή","Σάββατο"]; return days[new Date(dateStr).getDay()]; }
+
+function init(){
+  fillAllDaysUntilToday();
+  document.getElementById("dateHeader").innerText="Παρουσίες "+formatDate(today())+" - "+dayName(today());
+  loadDates();
+  loadMonths();
+  render(today());
+}
+
+function fillAllDaysUntilToday(){
+  const start = new Date("2026-02-01");
+  const todayDate = new Date();
+  for(let d = new Date(start); d <= todayDate; d.setDate(d.getDate()+1)){
+    const str = d.toISOString().slice(0,10);
+    if(!data[str]){
+      data[str] = {};
+      EMPLOYEES.forEach(e => data[str][e] = false);
+    }
+  }
+  save();
+}
+
+function save(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); }
+
+function loadDates(){
+  const sel=document.getElementById("dateSelect");
+  sel.innerHTML="";
+  Object.keys(data).sort().reverse().forEach(d=>{
+    const o=document.createElement("option");
+    o.value=d;
+    o.text=formatDate(d)+" - "+dayName(d);
+    sel.appendChild(o);
+  });
+  sel.value=today();
+  sel.onchange=()=>render(sel.value);
+}
+
+function loadMonths(){
+  const sel=document.getElementById("monthSelect");
+  sel.innerHTML="";
+  const months = {};
+  Object.keys(data).forEach(d=>{
+    const m = d.slice(0,7);
+    months[m]=true;
+  });
+  Object.keys(months).sort().forEach(m=>{
+    const o=document.createElement("option");
+    o.value=m;
+    const [y,mo] = m.split("-");
+    const monthNames=["Ιανουάριος","Φεβρουάριος","Μάρτιος","Απρίλιος","Μάιος","Ιούνιος","Ιούλιος","Αύγουστος","Σεπτέμβριος","Οκτώβριος","Νοέμβριος","Δεκέμβριος"];
+    o.text=`${monthNames[parseInt(mo)-1]} ${y}`;
+    sel.appendChild(o);
+  });
+}
+
+function render(date){
+  const list=document.getElementById("list");
+  list.innerHTML="";
+  EMPLOYEES.forEach(name=>{
+    const div=document.createElement("div");
+    div.className="employee";
+    
+    const nameSpan=document.createElement("span");
+    nameSpan.innerText=name;
+    div.appendChild(nameSpan);
+
+    const present=data[date][name]||false;
+    const btn=document.createElement("button");
+    btn.className=present?"present":"absent";
+    btn.innerText=present?"Παρών":"Απών";
+    btn.onclick=()=>{ 
+      data[date][name]=!data[date][name]; 
+      save(); 
+      render(date); 
+    };
+    div.appendChild(btn);
+
+    const infoBtn=document.createElement("button");
+    infoBtn.className="infoBtn";
+    infoBtn.innerText="ℹ️";
+    infoBtn.onclick=()=>showMiniCalendar(name);
+    div.appendChild(infoBtn);
+
+    const salaryBtn=document.createElement("button");
+    salaryBtn.className="salaryBtn";
+    salaryBtn.innerText="💰";
+    salaryBtn.onclick=()=>showSalaryProfile(name);
+    div.appendChild(salaryBtn);
+
+    list.appendChild(div);
+  });
+}
+
+function addPreviousDay(){
+  const sel=document.getElementById("dateSelect");
+  const firstDate = Object.keys(data).sort()[0];
+  const prevDate = new Date(new Date(firstDate).getTime() - 24*60*60*1000);
+  const str = prevDate.toISOString().slice(0,10);
+  if(!data[str]){
+    data[str]={};
+    EMPLOYEES.forEach(e=>data[str][e]=false);
+    save();
+    loadDates();
+    loadMonths();
+    sel.value=str;
+    render(str);
+  }
+}
+
+function addToday(){
+  const todayStr = today();
+  if(!data[todayStr]){
+    data[todayStr]={};
+    EMPLOYEES.forEach(e=>data[todayStr][e]=false);
+    save();
+    loadDates();
+    document.getElementById("dateSelect").value = todayStr;
+    render(todayStr);
+    alert("Προστέθηκε η νέα ημέρα: "+formatDate(todayStr));
+  } else {
+    alert("Η σημερινή ημέρα υπάρχει ήδη.");
+  }
+}
+
+function editNames(){
+  let namesStr = EMPLOYEES.join("\n");
+  const names = prompt("Γράψε τα ονόματα:", namesStr);
+  if(names){
+    EMPLOYEES = names.split("\n").map(n=>n.trim()).filter(n=>n);
+    Object.keys(data).forEach(d=>{
+      EMPLOYEES.forEach(e=>{ if(data[d][e]===undefined) data[d][e]=false; });
+      Object.keys(data[d]).forEach(old=>{ if(!EMPLOYEES.includes(old)) delete data[d][old]; });
+    });
+    save();
+    render(document.getElementById("dateSelect").value);
+    loadMonths();
+  }
+}
+
+function addEmployee(){
+  const name = prompt("Όνομα εργαζόμενου:");
+  if(!name) return;
+  const wage = parseFloat(prompt("Ημερομίσθιο (€):", "50")) || 50;
+  EMPLOYEES.push(name);
+  DAILY_WAGES[name]=wage;
+  Object.keys(data).forEach(d=>data[d][name]=false);
+  save();
+  render(document.getElementById("dateSelect").value);
+  loadMonths();
+}
+
+function deleteEmployee(){
+  if(EMPLOYEES.length===0){ alert("Δεν υπάρχουν εργαζόμενοι."); return; }
+  const name = prompt("Διάλεξε εργαζόμενο για διαγραφή από σήμερα και μετά:\n"+EMPLOYEES.join(", "));
+  if(name && EMPLOYEES.includes(name)){
+    const todayDate = document.getElementById("dateSelect").value;
+    Object.keys(data).forEach(d=>{
+      if(d>=todayDate) delete data[d][name];
+    });
+    EMPLOYEES = EMPLOYEES.filter(e=>e!==name);
+    delete DAILY_WAGES[name];
+    save();
+    render(todayDate);
+    loadMonths();
+  }
+}
+
+// Mini Calendar
+function showMiniCalendar(employee){
+  const month = document.getElementById("monthSelect").value;
+  const [year, mo] = month.split("-");
+  const daysInMonth = new Date(year, mo, 0).getDate();
+
+  let html = `<h3>${employee} - ${month}</h3>`;
+
+  function buildTable(start,end){
+    let table=`<table><tr><th>Ημερομηνία</th><th>Ημέρα</th><th>Παρουσία</th></tr>`;
+    for(let d=start; d<=end && d<=daysInMonth; d++){
+      const dd = d.toString().padStart(2,"0");
+      const dateStr = `${year}-${mo}-${dd}`;
+      const present = data[dateStr] && data[dateStr][employee];
+      const dayText = dayName(dateStr);
+      const statusText = present?"Παρών":"Απών";
+      const cellClass = present?"presentCell":"absentCell";
+      table+=`<tr><td>${dd}/${mo}/${year}</td><td>${dayText}</td><td class="${cellClass}">${statusText}</td></tr>`;
+    }
+    table+="</table>";
+    return table;
+  }
+
+  html+=`<div class="periodTitle">1–15</div>` + buildTable(1,15);
+  html+=`<div class="periodTitle">16–${daysInMonth}</div>` + buildTable(16,daysInMonth);
+
+  const w = window.open("", "_blank", "width=450,height=500,scrollbars=yes");
+  w.document.write(html);
+}
+
+// Μεροκάματα
+function showSalaryProfile(employee){
+  const month = document.getElementById("monthSelect").value;
+  const [year, mo] = month.split("-");
+  const daysInMonth = new Date(year, mo, 0).getDate();
+  let period1=0, period2=0;
+  for(let d=1; d<=daysInMonth; d++){
+    const dd = d.toString().padStart(2,"0");
+    const dateStr = `${year}-${mo}-${dd}`;
+    if(data[dateStr] && data[dateStr][employee]){
+      if(d<=15) period1++;
+      else period2++;
+    }
+  }
+  const total=period1+period2;
+  const wage = DAILY_WAGES[employee];
+  const html = `
+    <h3>${employee} - ${month}</h3>
+    <p>Περίοδος 1–15: ${period1} μέρες, Μεροκάματο: €${period1*wage}</p>
+    <p>Περίοδος 16–${daysInMonth}: ${period2} μέρες, Μεροκάματο: €${period2*wage}</p>
+    <p><b>Σύνολο μήνα:</b> ${total} μέρες, €${total*wage}</p>
+    <p>Ημερομίσθιο: €${wage}</p>
+  `;
+  const w = window.open("", "_blank", "width=350,height=400,scrollbars=yes");
+  w.document.write(html);
+}
+
+init();
+</script>
+</body>
+</html>
